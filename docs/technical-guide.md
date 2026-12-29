@@ -7,8 +7,8 @@
 **Gemma 4 analyzes photos for Disclosure.** It receives a photo and instructions about housing problems, then returns a finding in a format the app can read.
 
 1. **Prepare the image.** [Image processing](../app/images.py) removes metadata and rotates the image if necessary.
-2. **Send the photo to Gemma.** [OllamaAnalyzer](../app/inference/ollama_analyzer.py) sends the photo and the instructions to Ollama's with temperature `0` to limit randomness.
-3. **Describe the problem, then choose a category.** Prompt **v3.2** asks Gemma for a short title and description. It also asks for the problem type with severity from **1–5**, urgency, confidence, image quality, and whether the category matches the description. The instructions focus on visible damage and distinguish a blurry subject from a clear subject with a blurred background.
+2. **Send the photo to Gemma.** [OllamaAnalyzer](../app/inference/ollama_analyzer.py) sends the photo and the instructions to Ollama with temperature `0` to limit randomness.
+3. **Describe the problem, then choose a category.** Prompt **v3.3** asks Gemma for a short title and description. It also asks for the problem type with severity from **1–5**, urgency, confidence, image quality, and whether the category matches the description. The instructions focus on visible damage and distinguish a blurry subject from a clear subject with a blurred background.
 4. **Check the response format.** The [instructions and required JSON format](../app/inference/prompts.py) use [27 problem categories plus `unclear`](../assets/defect_taxonomy.json). The app checks category IDs, allowed values, and severity limits, cleans up the title, and limits description length. If the response is invalid, the app tries once more before marking the finding as unclear.
 5. **Take a second look when needed.** When TypeSafe checks are enabled, a category that conflicts with Gemma's description can trigger another analysis of the same photo. The new instructions explain the conflict. The revised finding must pass the text check, and its confidence cannot be higher than medium.
 
@@ -33,7 +33,7 @@ Gemma sometimes writes a sentence that disagrees with its own label: "The wooden
 Jev is a small judgment model: give it text and a question, get back a probability. It never sees the photo. The app runs the loop through [`Judge`](../app/inference/judge.py) and [`verify.py`](../app/verify.py); Gemma never calls TypeSafe itself.
 
 1. **Gemma reads the photo** and returns a title, description, category, severity, and confidence.
-2. **The app sends Gemma's title and description to Jev**, nothing else. Jev returns three probabilities: does the label match the description, is the severity plausible, and does the text contain a price or legal advice.
+2. **The app sends text to Jev**, including the title, description, category details, severity and urgency. Jev returns three probabilities: does the label match the description, is the severity plausible, and does the text contain a price or legal advice.
 3. **Label matches (probability ≥ 0.3):** the finding stays as Gemma wrote it. This is what happens to most findings.
 4. **Label contradicts the description (below 0.3):** the app asks Gemma to look at the same photo again with a note, for example "You labelled this `siding_exterior` but described rot in a door frame." The new answer replaces the old one only if Jev agrees with it, and its confidence is capped at medium.
 5. **If the second look fails,** Jev picks a category from Gemma's description. The finding moves only if the pick has probability ≥ 0.45 and is not `none_of_these`. Confidence is never raised by a fix.
@@ -77,7 +77,7 @@ flowchart LR
   Review --> PDF["PDF report"]
 ```
 
-The **website runs on Google Cloud Run**. Its Python backend uses FastAPI and connects to Gemma 4 through Ollama. TypeSafe can check Gemma's text. The app calculates grades and looks up repair costs, and the user confirms details.
+The **deployment targets Google Cloud Run**. Its Python backend uses FastAPI and connects to Gemma 4 through Ollama. TypeSafe can check Gemma's text. The app calculates grades and looks up repair costs, and the user confirms details.
 
 ## The grading rule
 
@@ -108,14 +108,7 @@ The AI's confidence affects how the grade appears: **high** shows one letter, **
 
 ## Privacy
 
-- **Photo details removed:** before analysis, photos are resized and saved without GPS location, timestamps, or camera information.
-- **Cloud analysis:** Gemma has no access to image metadata, and has no way to store photos.
-- **TypeSafe receives text only:** Jev receives Gemma's description and title. It does not receive images or email.
-- **Session storage:** all information is kept in `localStorage`. “Delete this session” clears it from that browser; downloaded or emailed copies remain separate.
-- **Optional email:** email delivery through SMTP.
-- **Limited data collection:** the app has no accounts or analytics.
-
-The [network test](../tests/test_no_network.py) checks selected source files for external URLs written directly in the code.
+See [where photos go](../README.md#where-photos-go). The React client uses POST /api/analyze, which does not save a session. The separate /api/session endpoints use SQLite and files under DISCLOSURE_DATA_DIR. Deleting a browser session does not call those endpoints. Keep the server private. When enabled, TypeSafe receives text derived from the photo.
 
 ## Measured speed
 
@@ -142,48 +135,7 @@ Results are saved in a [comparison report](../docs/test-results.md), so we can c
 
 ## Local development
 
-To use Disclosure, open the [hosted website](https://disclosure-app-jyruvsvlxa-uk.a.run.app/). The commands below are for developers running a separate copy on their own computer. `localhost` addresses in this section refer to that local copy.
-
-### Windows
-
-Requires Python 3.11+, Git, and [Ollama](https://ollama.com/download). Start Ollama before analyzing photos.
-
-```powershell
-git clone https://github.com/ben-robles/disclosure
-cd disclosure
-py -3.11 -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
-ollama pull gemma4:e4b
-$env:DISCLOSURE_MODEL = "gemma4:e4b"
-.\run.ps1
-```
-
-The backend API is available at **http://localhost:8000**. Add `-Lan` to the final command to use the app from a phone on the same trusted Wi-Fi network.
-
-### macOS / Linux
-
-From the cloned repository, using Python 3.11+:
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-ollama pull gemma4:e4b
-DISCLOSURE_MODEL=gemma4:e4b .venv/bin/python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
-```
-
-### Try the workflow without a model
-
-```sh
-.venv/bin/python -m tests.dev_server
-```
-
-On Windows, use `.\.venv\Scripts\python -m tests.dev_server`. This runs the real API on **http://localhost:8001** with preset AI responses, for API and PDF checks. To try the React interface without a model, use `VITE_MOCK_ANALYZER=1` (below).
-
-### React interface
-
-The Python backend serves the API only. The web app is the React interface in `frontend/`: start the Python backend, then run `npm install` and `npm run dev` from `frontend/`.
-
-Vite forwards `/api` requests to port 8000. The React interface stores sessions in browser `localStorage`, queues photos for analysis, and creates PDFs. Use `VITE_MOCK_ANALYZER=1` for preset AI responses. The backend's TypeSafe checks apply to every analysis.
+Follow the [tested setup and troubleshooting steps](../README.md#try-the-local-demo). For API-only testing with preset responses, run `python -m tests.dev_server` in the virtual environment on port 8001. The React dev proxy targets port 8000.
 
 ### Configuration
 
@@ -203,7 +155,7 @@ For TypeSafe, use the [verification settings above](#typesafe-verification). To 
 
 ## Deployment
 
-**Hosted website:** Disclosure is available at [disclosure-app-jyruvsvlxa-uk.a.run.app](https://disclosure-app-jyruvsvlxa-uk.a.run.app/) on Google Cloud Run. Users open the website directly from their browser.
+**Hosted website:** The original deployment targeted [disclosure-app-jyruvsvlxa-uk.a.run.app](https://disclosure-app-jyruvsvlxa-uk.a.run.app/) on Google Cloud Run. Availability is unconfirmed. Use the local setup above.
 
 **AI service:** Ollama runs Gemma 4 on a separate private Cloud Run service with an NVIDIA L4 GPU. The deployment includes the model files and settings for how many requests can run at once and how many server instances can start.
 
