@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/disclosure/AppShell";
+import { PHOTO_PRIVACY } from "@/lib/disclosure/site";
 import { EMAIL } from "@/lib/disclosure/site";
 import {
   Accordion,
@@ -30,7 +31,7 @@ const QUESTIONS: [string, string][] = [
   ],
   [
     "Where do my photos go?",
-    "Your photos are stripped of location and device data on this computer, then sent over an encrypted connection to our AI server on Google Cloud, which looks at them and sends back a finding. The server does not keep your photos. Everything else stays on this computer until you choose to email yourself the report.",
+    PHOTO_PRIVACY,
   ],
   [
     "How accurate is it?",

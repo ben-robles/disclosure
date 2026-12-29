@@ -125,7 +125,12 @@ class OllamaAnalyzer(DefectAnalyzer):
                 "message": "The local AI model server (Ollama) is not running.",
                 "fix": "ollama serve",
             }
-        names = [m.get("name", "") for m in tags.get("models", [])]
+        models = tags.get("models") if isinstance(tags, dict) else None
+        if not isinstance(models, list) or any(
+            not isinstance(m, dict) or not isinstance(m.get("name"), str) for m in models
+        ):
+            return {"ready": False, "message": "Could not read the AI model list.", "fix": ""}
+        names = [m["name"] for m in models]
         if not any(n == self.model or n.split(":")[0] == self.model for n in names):
             return {
                 "ready": False,
@@ -156,7 +161,9 @@ class OllamaAnalyzer(DefectAnalyzer):
             self._use_format = False
             payload.pop("format", None)
             body = self._request("/api/chat", payload, timeout=self.timeout_s)
-        return body.get("message", {}).get("content", "")
+        if not isinstance(body, dict) or not isinstance(body.get("message"), dict):
+            raise ParseError("missing chat message")
+        return body["message"].get("content", "")
 
     def analyze(self, image_bytes: bytes, hint: str = None) -> Finding:
         for _attempt in range(2):

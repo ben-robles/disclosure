@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AppShell, NoSession } from "@/components/disclosure/AppShell";
 import { emailReport } from "@/lib/disclosure/email";
+import { demoMode } from "@/lib/disclosure/analyzer";
 import { generatePdf } from "@/lib/disclosure/report";
 import { useSession } from "@/lib/disclosure/store";
 
@@ -73,7 +74,7 @@ function Report() {
           Putting your report together…
         </p>
       )}
-      {blob && <EmailCard pdf={blob} />}
+      {blob && !demoMode && <EmailCard pdf={blob} />}
       {url && (
         <iframe
           src={url}

@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/sheet";
 import { GRADING_RULE } from "@/lib/disclosure/grading";
 import { cn } from "@/lib/utils";
-import { EMAIL, GITHUB_URL } from "@/lib/disclosure/site";
+import { EMAIL, GITHUB_URL, PHOTO_PRIVACY } from "@/lib/disclosure/site";
+import { demoMode } from "@/lib/disclosure/analyzer";
 import { GradeLegend } from "./RiskViz";
 import { DISCLAIMER, deleteSession, useSession } from "@/lib/disclosure/store";
 
@@ -200,6 +201,11 @@ export function AppShell({
             <Info aria-hidden /> <span className="text-sm">How it works</span>
           </Button>
         </header>
+        {demoMode && (
+          <p className="bg-accent px-4 py-2 text-center text-sm font-semibold text-accent-foreground">
+            Demo only · Sample findings are unrelated to your photos.
+          </p>
+        )}
         {step && session && <Steps current={step} />}
         <div className="border-b" />
       </div>
@@ -247,9 +253,7 @@ export function AppShell({
             <section>
               <h2 className="font-semibold">Privacy</h2>
               <p className="text-muted-foreground">
-                Photos are resized and stripped of location and device data before analysis. Your
-                session stays on this device unless you email yourself your report. No accounts, no
-                analytics.
+                {PHOTO_PRIVACY}
               </p>
             </section>
             <section>

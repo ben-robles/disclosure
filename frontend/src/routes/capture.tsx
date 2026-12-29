@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, Check, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { backendHealthy } from "@/lib/disclosure/analyzer";
+import { backendHealthy, demoMode } from "@/lib/disclosure/analyzer";
 import { AppShell, NoSession } from "@/components/disclosure/AppShell";
 import { useInFlightFraction } from "@/components/disclosure/useInFlightFraction";
-import { addPhoto, reachStep, removePhoto, resizeImage, runQueue, useSession } from "@/lib/disclosure/store";
+import { addPhoto, checkPhotos, reachStep, removePhoto, resizeImage, useSession } from "@/lib/disclosure/store";
 
 export const Route = createFileRoute("/capture")({
   head: () => ({
@@ -36,7 +36,6 @@ function Capture() {
   const session = useSession();
   const input = useRef<HTMLInputElement>(null);
   const [nudge, setNudge] = useState(false);
-  const [started, setStarted] = useState(false);
   const [aiUp, setAiUp] = useState<boolean | null>(null);
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
@@ -59,7 +58,7 @@ function Capture() {
   const total = photos.length;
   const done = photos.filter((p) => p.status === "done").length;
   const busy = photos.some((p) => p.status !== "done");
-  const analyzing = (started || photos.some((p) => p.status === "analyzing")) && busy;
+  const analyzing = photos.some((p) => p.status === "analyzing" || p.status === "queued");
   const current = Math.min(done + 1, total);
   const progress = useAnalysisProgress(done, total, analyzing);
   if (!session) return <NoSession />;
@@ -76,7 +75,7 @@ function Capture() {
     <AppShell
       step={1}
       title="Add your photos"
-      lead="One photo per problem."
+      lead={demoMode ? "Choose a sample photo. It stays in this browser." : "One photo per problem. Check sends resized photos to the analysis server."}
       footer={
         analyzing ? (
           <div aria-live="polite">
@@ -94,11 +93,8 @@ function Capture() {
         ) : (
           <Button
             size="xl"
-            disabled={total === 0 || aiUp === false}
-            onClick={() => {
-              setStarted(true);
-              void runQueue();
-            }}
+            disabled={total === 0 || aiUp !== true}
+            onClick={() => void checkPhotos()}
           >
             {total > 0 ? `Check ${total} photo${total > 1 ? "s" : ""}` : "Add a photo to start"}
           </Button>
@@ -119,7 +115,11 @@ function Capture() {
           className="mb-4 flex gap-2.5 rounded-2xl bg-destructive/10 p-3.5 text-sm font-medium text-destructive"
           role="alert"
         >
-          The AI isn't running. Start it with run.ps1, then reload this page.
+          The analysis service isn't ready.
+          <button type="button" className="underline" onClick={() => {
+            setAiUp(null);
+            void backendHealthy().then(setAiUp);
+          }}>Check again</button>
         </p>
       )}
       <button

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/disclosure/AppShell";
+import { PHOTO_PRIVACY } from "@/lib/disclosure/site";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/privacy")({
 const SECTIONS: [string, string][] = [
   [
     "Where your photos are analyzed",
-    "Your photos are stripped of location and device data on this computer, then sent over an encrypted connection to our AI server on Google Cloud, which looks at them and sends back a finding. The server does not keep your photos. Everything else stays on this computer until you choose to email yourself the report.",
+    PHOTO_PRIVACY,
   ],
   [
     "Location and device data are removed",
@@ -24,19 +25,19 @@ const SECTIONS: [string, string][] = [
   ],
   [
     "Where your report lives",
-    "Your photos, findings and details are stored in this browser and in a local database on this computer. We don't have copies.",
+    "This browser saves the current session, including resized photos and findings, when storage is available. Anyone using the same browser profile may see it. Download your PDF before closing the tab.",
   ],
   [
     "Emailing your report (optional)",
-    "If you ask us to email your report, the PDF and your address are sent to our mail server once, forwarded to you, and not saved. The PDF includes your photos. Skip it and only the analysis request leaves this computer.",
+    "Email sends your address and PDF, including photos, to the server and its mail provider. The server uses recipient and network addresses in memory to limit repeat requests.",
   ],
   [
     "No accounts, no tracking",
     "There's nothing to sign up for, and we don't use analytics or advertising.",
   ],
   [
-    "Deleting everything",
-    "Open How it works and choose Delete this session. Your photos and findings are removed.",
+    "Deleting this session",
+    "Open How it works and choose Delete this session. This clears the current browser session. Downloads and emails remain separate.",
   ],
   [
     "The contact form",
@@ -46,7 +47,7 @@ const SECTIONS: [string, string][] = [
 
 function Privacy() {
   return (
-    <AppShell title="Privacy" lead="In short: your photos stay with you.">
+    <AppShell title="Privacy" lead="Where photos go and how to clear a session.">
       <div className="space-y-6">
         {SECTIONS.map(([h, p]) => (
           <section key={h}>

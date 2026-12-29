@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import classify as classifier
 from app import config
@@ -9,6 +10,7 @@ from app.inference.analyzer import Finding
 from app.inference.judge import NONE_OF_THESE, OK, UNAVAILABLE, NullJudge, TypeChoice
 from app.inference.ollama_analyzer import ParseError, parse_model_output
 from app.inference.prompts import build_prompt, output_schema, prompt_version
+from app.main import create_app
 from app.queue import Worker
 from tests.fake_analyzer import FakeAnalyzer
 from tests.fake_judge import FakeJudge
@@ -149,3 +151,23 @@ def test_classify_off_leaves_gemmas_type_alone(tmp_path):
 def test_classify_then_verify_compose(tmp_path):
     row = run_worker(tmp_path, choice([("roof", 0.9)]), verify=True)
     assert row["defect_type"] == "roof" and row["judge_status"] == "ok" and row["judge_label_p"] == 0.9
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_stateless_photo_classifies_before_verification(tmp_path, monkeypatch, jpeg, down):
+    monkeypatch.setattr(config, "JUDGE_CLASSIFY", True)
+    monkeypatch.setattr(config, "JUDGE_VERIFY", True)
+    judge = FakeJudge(down=down)
+    app = create_app(analyzer=FakeAnalyzer([described()]), data_dir=tmp_path,
+                     start_worker=False, judge=judge)
+    with TestClient(app) as client:
+        response = client.post("/api/analyze", files={"file": ("photo.jpg", jpeg(), "image/jpeg")})
+    assert response.status_code == 200
+    result = response.json()
+    if down:
+        assert result["analysis_status"] == "unavailable" and result["defect_type"] == "unclear"
+        assert [name for name, _ in judge.calls] == ["classify"]
+    else:
+        assert result["defect_type"] == "roof" and result["confidence"] == "high"
+        assert [name for name, _ in judge.calls] == ["classify", "verify"]
+    assert not list((tmp_path / "photos").iterdir())
