@@ -252,9 +252,7 @@ export function AppShell({
             </section>
             <section>
               <h2 className="font-semibold">Privacy</h2>
-              <p className="text-muted-foreground">
-                {PHOTO_PRIVACY}
-              </p>
+              <p className="text-muted-foreground">{PHOTO_PRIVACY}</p>
             </section>
             <section>
               <h2 className="font-semibold">Costs</h2>

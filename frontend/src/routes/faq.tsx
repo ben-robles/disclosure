@@ -29,10 +29,7 @@ const QUESTIONS: [string, string][] = [
     "Is this a home inspection?",
     "No. Disclosure is a documentation aid. It sorts photos you take into defect types and grades them. A licensed home inspector can look at things a photo can't show.",
   ],
-  [
-    "Where do my photos go?",
-    PHOTO_PRIVACY,
-  ],
+  ["Where do my photos go?", PHOTO_PRIVACY],
   [
     "How accurate is it?",
     "It's a first pass. That's why you confirm, edit or delete every finding, and why a low-confidence photo gets no grade at all. If a finding looks wrong, change it.",

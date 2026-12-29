@@ -16,7 +16,15 @@ export type Photo = {
   confirmed: boolean;
 };
 
-export type Session = { id: string; zip: string; address?: string; sellerName?: string; photos: Photo[]; createdAt: number; maxStep?: number };
+export type Session = {
+  id: string;
+  zip: string;
+  address?: string;
+  sellerName?: string;
+  photos: Photo[];
+  createdAt: number;
+  maxStep?: number;
+};
 
 const KEY = demoMode ? "disclosure.demo.v1" : "disclosure.session.v1";
 let session: Session | null = null;
@@ -99,7 +107,11 @@ export function deleteSession() {
 }
 
 export function addPhoto(dataUrl: string) {
-  update((s) => ({ ...s, maxStep: 1, photos: [...s.photos, { id: uid(), dataUrl, status: "draft", confirmed: false }] }));
+  update((s) => ({
+    ...s,
+    maxStep: 1,
+    photos: [...s.photos, { id: uid(), dataUrl, status: "draft", confirmed: false }],
+  }));
 }
 
 export function checkPhotos() {
@@ -134,7 +146,12 @@ export async function runQueue() {
       patchPhoto(next.id, { status: "analyzing" });
       const result = await analyzer.analyze(next.dataUrl);
       if (!session?.photos.some((p) => p.id === next.id)) continue;
-      patchPhoto(next.id, { status: "done", result, defect_type: result.defect_type, severity: result.severity });
+      patchPhoto(next.id, {
+        status: "done",
+        result,
+        defect_type: result.defect_type,
+        severity: result.severity,
+      });
     }
   } finally {
     running = false;
@@ -151,7 +168,8 @@ export function findingTitle(label: string, r: AnalyzeResult, untouched: boolean
 }
 
 /** Derived view of a finding with edits applied. */
-export type GuardKind = "blurry" | "not_a_house" | "low_confidence" | "timeout" | "unavailable" | null;
+export type GuardKind =
+  "blurry" | "not_a_house" | "low_confidence" | "timeout" | "unavailable" | null;
 
 export function viewFinding(p: Photo) {
   const r = p.result!;
@@ -162,16 +180,26 @@ export function viewFinding(p: Photo) {
     : r.unavailable
       ? "unavailable"
       : r.image_quality === "blurry"
-      ? "blurry"
-      : r.image_quality === "not_a_house"
-        ? "not_a_house"
-        : r.confidence === "low"
-          ? "low_confidence"
-          : null;
+        ? "blurry"
+        : r.image_quality === "not_a_house"
+          ? "not_a_house"
+          : r.confidence === "low"
+            ? "low_confidence"
+            : null;
   const range: Letter[] | null =
     guard || type === "unclear" ? null : gradeRange(severity, r.urgency as Urgency, r.confidence);
   const info = defectInfo(guard ? "unclear" : type);
-  return { type: guard ? ("unclear" as DefectType) : type, severity, urgency: r.urgency as Urgency, confidence: r.confidence, reason: r.reason, guard, range, info, title: findingTitle(info.label, r, !guard && p.defect_type === r.defect_type) };
+  return {
+    type: guard ? ("unclear" as DefectType) : type,
+    severity,
+    urgency: r.urgency as Urgency,
+    confidence: r.confidence,
+    reason: r.reason,
+    guard,
+    range,
+    info,
+    title: findingTitle(info.label, r, !guard && p.defect_type === r.defect_type),
+  };
 }
 
 export const GUARD_MESSAGE: Record<Exclude<GuardKind, null>, string> = {

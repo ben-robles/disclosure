@@ -6,7 +6,14 @@ import { Progress } from "@/components/ui/progress";
 import { backendHealthy, demoMode } from "@/lib/disclosure/analyzer";
 import { AppShell, NoSession } from "@/components/disclosure/AppShell";
 import { useInFlightFraction } from "@/components/disclosure/useInFlightFraction";
-import { addPhoto, checkPhotos, reachStep, removePhoto, resizeImage, useSession } from "@/lib/disclosure/store";
+import {
+  addPhoto,
+  checkPhotos,
+  reachStep,
+  removePhoto,
+  resizeImage,
+  useSession,
+} from "@/lib/disclosure/store";
 
 export const Route = createFileRoute("/capture")({
   head: () => ({
@@ -75,14 +82,22 @@ function Capture() {
     <AppShell
       step={1}
       title="Add your photos"
-      lead={demoMode ? "Choose a sample photo. It stays in this browser." : "One photo per problem. Check sends resized photos to the analysis server."}
+      lead={
+        demoMode
+          ? "Choose a sample photo. It stays in this browser."
+          : "One photo per problem. Check sends resized photos to the analysis server."
+      }
       footer={
         analyzing ? (
           <div aria-live="polite">
             <p className="mb-2 font-semibold">
               Looking at photo {current} of {total}
             </p>
-            <Progress indeterminate value={progress} aria-label={`Looking at photo ${current} of ${total}`} />
+            <Progress
+              indeterminate
+              value={progress}
+              aria-label={`Looking at photo ${current} of ${total}`}
+            />
           </div>
         ) : total > 0 && !busy ? (
           <Button asChild size="xl">
@@ -116,10 +131,16 @@ function Capture() {
           role="alert"
         >
           The analysis service isn't ready.
-          <button type="button" className="underline" onClick={() => {
-            setAiUp(null);
-            void backendHealthy().then(setAiUp);
-          }}>Check again</button>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              setAiUp(null);
+              void backendHealthy().then(setAiUp);
+            }}
+          >
+            Check again
+          </button>
         </p>
       )}
       <button

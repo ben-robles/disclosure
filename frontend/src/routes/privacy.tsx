@@ -15,10 +15,7 @@ export const Route = createFileRoute("/privacy")({
 });
 
 const SECTIONS: [string, string][] = [
-  [
-    "Where your photos are analyzed",
-    PHOTO_PRIVACY,
-  ],
+  ["Where your photos are analyzed", PHOTO_PRIVACY],
   [
     "Location and device data are removed",
     "Before analysis, each photo is resized and rebuilt from its pixels only. GPS, timestamps and device details are dropped.",

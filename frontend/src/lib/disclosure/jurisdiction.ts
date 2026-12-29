@@ -2,7 +2,10 @@ import type { DefectType } from "./taxonomy";
 
 // Maryland Residential Property Disclosure and Disclaimer Statement.
 // Item numbers and headings follow the official form (dllr.state.md.us/forms/propertydanddform.pdf).
-export const JURISDICTION = { name: "Maryland", form: "Residential Property Disclosure and Disclaimer Statement" };
+export const JURISDICTION = {
+  name: "Maryland",
+  form: "Residential Property Disclosure and Disclaimer Statement",
+};
 
 export const MD_SECTIONS: Record<DefectType, string> = {
   foundation_structural: "3. Foundation",

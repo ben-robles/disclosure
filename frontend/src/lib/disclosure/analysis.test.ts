@@ -48,7 +48,8 @@ it("waits for Check after reload and continues past a broken server reply", asyn
     }),
   );
   const image = { blob: async () => new Blob(["photo"]) };
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(image)
     .mockResolvedValueOnce({ ok: true, json: async () => JSON.parse("<html>") })
     .mockResolvedValueOnce(image)

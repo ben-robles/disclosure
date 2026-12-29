@@ -131,7 +131,8 @@ function Welcome() {
             Start your report
           </Button>
           <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[0.8rem] font-medium text-muted-foreground">
-            <Lock className="size-3.5" aria-hidden /> Location metadata removed. Session saved in this browser.
+            <Lock className="size-3.5" aria-hidden /> Location metadata removed. Session saved in
+            this browser.
           </p>
         </div>
       }
