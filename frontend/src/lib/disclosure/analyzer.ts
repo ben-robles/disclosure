@@ -97,6 +97,14 @@ const SAMPLES: RawFinding[] = [
     image_quality: "ok",
     reason: "Several shingles missing and exposed underlayment near the ridge.",
   },
+  {
+    defect_type: "unclear",
+    severity: 1,
+    urgency: "cosmetic",
+    confidence: "high",
+    image_quality: "ok",
+    reason: "Clean painted wall with no visible damage.",
+  },
 ];
 
 let counter = 0;

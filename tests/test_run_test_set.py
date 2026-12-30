@@ -127,3 +127,13 @@ def test_verify_run_moves_category_and_has_its_own_section(tmp_path):
     text = out.read_text(encoding="utf-8")
     assert (plain, fixed) == (0, 1)
     assert "## Prompt v3.3+verify" in text and "## Prompt v3.3\n" in text
+
+
+def test_repeated_runs_are_all_scored_and_kept(tmp_path):
+    photos = setup(tmp_path, ROWS[:1])
+    out = tmp_path / "r.md"
+    hits, total, *_ = rts.run(FakeAnalyzer([ROOF, BLUR]), NullJudge(), photos=photos, out=out,
+                              eval_dir=tmp_path / "eval", runs=2)
+    assert (hits, total) == (1, 2)
+    assert "a.jpg (run 2)" in out.read_text(encoding="utf-8")
+    assert len(list(next((tmp_path / "eval").iterdir()).glob("*.json"))) == 2

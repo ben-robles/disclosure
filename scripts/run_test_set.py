@@ -1,6 +1,6 @@
 """Run every photo in assets/test_photos/ through the real analyzer and write docs/test-results.md.
 
-    .venv\\Scripts\\python scripts\\run_test_set.py [--no-judge | --classify]
+    .venv\\Scripts\\python scripts\\run_test_set.py [--no-judge | --classify] [--runs N]
 
 Reads assets/test_photos/test_photos.csv (columns: file, expected, ..., expected_details).
 `expected` is a taxonomy id, or `blurry` / `not_a_house` / `normal` for the guardrail photos.
@@ -14,13 +14,20 @@ own "Prompt v4" section next to the v3 one so the two can be compared.
 score matches what a user sees; its section is named "<version>+verify". It needs the judge.
 The first photo is analysed once and thrown away so a scaled-to-zero model service is warm, and a photo
 that times out is tried once more.
+
+Photos are re-encoded the way the browser does it before they reach the model, because small encoding
+differences can change an answer. Each photo runs 3 times by default (--runs) because answers also vary
+between identical requests.
 """
 import argparse
 import csv
+import io
 import json
 import sys
 import time
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -40,6 +47,15 @@ GUARDRAILS = ("blurry", "not_a_house", "normal")
 CAVEAT = ("About 15 photos: a regression harness, not a validation study. "
           "Judge scores are probabilities from a text-only model reading Gemma's words.")
 SECTION = "\n## Prompt "
+
+
+def browser_photo(raw: bytes) -> bytes:
+    """What the model sees for this file in the app: resizeImage() in store.ts, then sanitize()."""
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    img.thumbnail((config.MAX_IMAGE_EDGE, config.MAX_IMAGE_EDGE), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=82)
+    return sanitize(out.getvalue())
 
 
 def matches(expected: str, f) -> bool:
@@ -94,7 +110,7 @@ def merge_section(existing: str, version: str, body: str) -> str:
 
 
 def run(analyzer, judge, csv_path=None, photos=PHOTOS, out=OUT, eval_dir=EVAL_DIR, now=None,
-        classify=False, verify=False, warm=False):
+        classify=False, verify=False, warm=False, runs=1):
     now = now or time.time()
     version = prompt_version(classify) + ("+verify" if verify else "")
     run_dir = Path(eval_dir) / f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{version}"
@@ -103,9 +119,9 @@ def run(analyzer, judge, csv_path=None, photos=PHOTOS, out=OUT, eval_dir=EVAL_DI
     with Path(csv_path or Path(photos) / "test_photos.csv").open(encoding="utf-8", newline="") as fh:
         records = list(csv.DictReader(fh))
     if warm and records:  # load the model before the clock starts on photo 1
-        analyze_photo(analyzer, sanitize((Path(photos) / records[0]["file"]).read_bytes()))
-    for r in records:
-        image = sanitize((Path(photos) / r["file"]).read_bytes())
+        analyze_photo(analyzer, browser_photo((Path(photos) / records[0]["file"]).read_bytes()))
+    for r, n in ((r, n) for r in records for n in range(1, runs + 1)):
+        image = browser_photo((Path(photos) / r["file"]).read_bytes())
         t0 = time.time()
         f = analyze_photo(analyzer, image)
         if classify:  # v4: the judge picks the type from Gemma's words
@@ -120,12 +136,13 @@ def run(analyzer, judge, csv_path=None, photos=PHOTOS, out=OUT, eval_dir=EVAL_DI
         ok = matches(r["expected"], f)
         hits += ok
         verdicts.append(v)
-        (run_dir / f"{Path(r['file']).stem}.json").write_text(json.dumps({
+        suffix = f"-{n}" if runs > 1 else ""
+        (run_dir / f"{Path(r['file']).stem}{suffix}.json").write_text(json.dumps({
             "file": r["file"], "expected": r["expected"],
             "expected_details": r.get("expected_details", ""), "exact_match": ok,
             "finding": vars(f), "judge": vars(v), "latency_s": round(dt, 2),
         }, indent=2), encoding="utf-8")
-        rows.append(f"| {r['file']} | {r['expected']} | {f.defect_type} | {f.severity} | "
+        rows.append(f"| {r['file']}{f' (run {n})' if runs > 1 else ''} | {r['expected']} | {f.defect_type} | {f.severity} | "
                     f"{f.urgency} | {f.confidence} | {f.image_quality} | {dt:.1f} s | "
                     f"{'yes' if ok else 'NO'} | {_p(v.mentions_expected)} | "
                     f"{_p(v.type_consistent)} | {v.status} |")
@@ -137,6 +154,7 @@ def run(analyzer, judge, csv_path=None, photos=PHOTOS, out=OUT, eval_dir=EVAL_DI
         f"- Prompt version: {version}",
         f"- Model tag: {config.MODEL}",
         f"- Run: {time.strftime('%Y-%m-%d %H:%M', time.localtime(now))}",
+        f"- Input: browser-style JPEG, {runs} run(s) per photo",
         f"- Matched expected (exact_match): {hits} of {len(rows)}",
         f"- Judge: {len(scored)} photos scored; mean mentions_expected_p "
         f"{_mean(v.mentions_expected for v in scored)}, mean type_consistent_p "
@@ -160,7 +178,10 @@ def main(argv=None) -> int:
                     help="prompt v4: Gemma describes, the judge picks the defect type")
     ap.add_argument("--verify", action="store_true",
                     help="apply the app's judge check, second look and category move to each finding")
+    ap.add_argument("--runs", type=int, default=3, help="times to analyze each photo (default 3)")
     args = ap.parse_args(argv)
+    if args.runs < 1:
+        ap.error("--runs must be at least 1")
     if args.classify and args.no_judge:
         print("--classify needs the judge to pick the defect type; drop --no-judge.")
         return 1
@@ -183,7 +204,8 @@ def main(argv=None) -> int:
     if (args.classify or args.verify) and not judge.enabled:
         return 1
 
-    hits, total, scored, out = run(analyzer, judge, classify=args.classify, verify=args.verify, warm=True)
+    hits, total, scored, out = run(analyzer, judge, classify=args.classify, verify=args.verify,
+                                   warm=True, runs=args.runs)
     print(f"Wrote {out} ({hits}/{total} matched, {scored} judged)")
     return 0
 

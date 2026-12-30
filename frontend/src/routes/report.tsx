@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { AppShell, NoSession } from "@/components/disclosure/AppShell";
 import { emailReport } from "@/lib/disclosure/email";
 import { demoMode } from "@/lib/disclosure/analyzer";
-import { generatePdf } from "@/lib/disclosure/report";
+import { fileDate, generatePdf } from "@/lib/disclosure/report";
 import { useSession } from "@/lib/disclosure/store";
 
 export const Route = createFileRoute("/report")({
@@ -27,11 +27,12 @@ function Report() {
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [error, setError] = useState(false);
+  const [generated] = useState(() => new Date());
 
   useEffect(() => {
     if (!session) return;
     let u: string | null = null;
-    generatePdf(session)
+    generatePdf(session, generated)
       .then((b) => {
         setBlob(b);
         u = URL.createObjectURL(b);
@@ -55,7 +56,7 @@ function Report() {
           <Button asChild size="xl" disabled={!url}>
             <a
               href={url ?? undefined}
-              download={`disclosure-report-${session.zip || new Date().toISOString().slice(0, 10)}.pdf`}
+              download={`disclosure-report-${session.zip || fileDate(generated)}.pdf`}
             >
               Download the PDF
             </a>

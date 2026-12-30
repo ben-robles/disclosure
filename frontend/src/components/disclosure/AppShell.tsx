@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { EMAIL, GITHUB_URL, PHOTO_PRIVACY } from "@/lib/disclosure/site";
 import { demoMode } from "@/lib/disclosure/analyzer";
 import { GradeLegend } from "./RiskViz";
-import { DISCLAIMER, deleteSession, useSession } from "@/lib/disclosure/store";
+import { DISCLAIMER, deleteSession, useHydrated, useSession } from "@/lib/disclosure/store";
 
 export function Logo({ className }: { className?: string }) {
   return (
@@ -291,6 +291,13 @@ export function Disclaimer() {
 }
 
 export function NoSession() {
+  // The server cannot see the saved session, so don't call it missing until the browser has looked.
+  if (!useHydrated())
+    return (
+      <AppShell title="Opening your report…">
+        <p className="text-muted-foreground">One moment.</p>
+      </AppShell>
+    );
   return (
     <AppShell title="Nothing here yet">
       <p className="mb-6 text-muted-foreground">

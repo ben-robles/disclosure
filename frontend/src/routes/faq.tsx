@@ -45,7 +45,7 @@ const QUESTIONS: [string, string][] = [
   ["Do I need an account?", "No accounts, no payments and no analytics."],
   [
     "Why can't it grade my photo?",
-    "The photo may be blurry, may not show part of a home, or may not give the AI enough to go on. Retake it closer and in better light.",
+    "The photo may be blurry, may not show part of a home, or may not give the AI enough to go on. Retake it closer and in better light, or choose Describe it myself to enter the finding in your own words.",
   ],
 ];
 

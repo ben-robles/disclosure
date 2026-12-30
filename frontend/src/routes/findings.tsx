@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -21,16 +22,17 @@ import {
   SeverityDots,
 } from "@/components/disclosure/RiskViz";
 import { COST_TABLE_META, formatAvg, formatCost, lookupCost } from "@/lib/disclosure/costs";
-import { URGENCY_LABEL, risk } from "@/lib/disclosure/grading";
+import { URGENCY_LABEL, risk, type Urgency } from "@/lib/disclosure/grading";
 import { TAXONOMY, type DefectType } from "@/lib/disclosure/taxonomy";
 import {
   GUARD_MESSAGE,
+  describePhoto,
   patchPhoto,
   reachStep,
   removePhoto,
   resizeImage,
+  retakePhoto,
   retryPhoto,
-  runQueue,
   useSession,
   viewFinding,
   type Photo,
@@ -145,6 +147,7 @@ function ProgressBar({ photos }: { photos: Photo[] }) {
 
 function FindingCard({ photo, index }: { photo: Photo; index: number }) {
   const [editing, setEditing] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const retake = useRef<HTMLInputElement>(null);
   if (photo.status !== "done" || !photo.result) {
     return (
@@ -171,6 +174,11 @@ function FindingCard({ photo, index }: { photo: Photo; index: number }) {
         />
         <div className="p-4">
           <p className="text-lg font-bold leading-snug">{GUARD_MESSAGE[f.guard]}</p>
+          {photo.lowRes && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              This photo is very small. The original full-size photo may work better.
+            </p>
+          )}
           <input
             ref={retake}
             type="file"
@@ -179,15 +187,8 @@ function FindingCard({ photo, index }: { photo: Photo; index: number }) {
             onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) return;
-              patchPhoto(photo.id, {
-                dataUrl: await resizeImage(file),
-                status: "queued",
-                result: undefined,
-                confirmed: false,
-                defect_type: undefined,
-                severity: undefined,
-              });
-              void runQueue();
+              const { dataUrl, lowRes } = await resizeImage(file);
+              retakePhoto(photo.id, dataUrl, lowRes);
             }}
           />
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -204,6 +205,27 @@ function FindingCard({ photo, index }: { photo: Photo; index: number }) {
               Delete
             </Button>
           </div>
+          {describing ? (
+            <DescribeForm
+              photo={photo}
+              onDone={() => {
+                setDescribing(false);
+                requestAnimationFrame(() =>
+                  document.getElementById(`describe-${photo.id}`)?.focus(),
+                );
+              }}
+            />
+          ) : (
+            <Button
+              size="touch"
+              variant="outline"
+              id={`describe-${photo.id}`}
+              className="mt-2 w-full"
+              onClick={() => setDescribing(true)}
+            >
+              <Pencil aria-hidden /> Describe it myself
+            </Button>
+          )}
         </div>
       </article>
     );
@@ -251,9 +273,15 @@ function FindingCard({ photo, index }: { photo: Photo; index: number }) {
             </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">How sure we are</dt>
+            <dt className="text-muted-foreground">{f.manual ? "Source" : "How sure we are"}</dt>
             <dd className="flex items-center gap-2 font-semibold capitalize">
-              <ConfidenceBars level={f.confidence} /> {f.confidence}
+              {f.manual ? (
+                <span className="normal-case">Entered by you</span>
+              ) : (
+                <>
+                  <ConfidenceBars level={f.confidence} /> {f.confidence}
+                </>
+              )}
             </dd>
           </div>
         </dl>
@@ -282,7 +310,8 @@ function FindingCard({ photo, index }: { photo: Photo; index: number }) {
         <p className="mt-2 text-xs text-muted-foreground">{COST_TABLE_META.caption}</p>
       </div>
 
-      {editing && (
+      {editing && photo.manual && <DescribeForm photo={photo} onDone={() => setEditing(false)} />}
+      {editing && !photo.manual && (
         <div className="mt-4 space-y-3 rounded-2xl border bg-background p-3">
           <div className="space-y-1">
             <Label htmlFor={`type-${photo.id}`}>Defect type</Label>
@@ -357,5 +386,96 @@ function FindingCard({ photo, index }: { photo: Photo; index: number }) {
         </Button>
       </div>
     </article>
+  );
+}
+
+/** The user's own finding, for when the model could not read the photo or saw nothing wrong. */
+function DescribeForm({ photo, onDone }: { photo: Photo; onDone: () => void }) {
+  const id = photo.id;
+  const [type, setType] = useState<DefectType | "">(photo.manual ? (photo.defect_type ?? "") : "");
+  const [severity, setSeverity] = useState(photo.manual ? String(photo.severity ?? "") : "");
+  const [urgency, setUrgency] = useState<Urgency | "">(photo.manual ? (photo.urgency ?? "") : "");
+  const [note, setNote] = useState(photo.manual ? (photo.note ?? "") : "");
+  // The button that opened this form is gone, so keyboard focus has to move into the form.
+  useEffect(() => document.getElementById(`own-type-${id}`)?.focus(), [id]);
+  return (
+    <form
+      className="mt-4 space-y-3 rounded-2xl border bg-background p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!type || !severity || !urgency) return;
+        describePhoto(id, { defect_type: type, severity: Number(severity), urgency, note });
+        onDone();
+      }}
+    >
+      <Choice
+        id={`own-type-${id}`}
+        label="Defect type"
+        value={type}
+        onChange={(v) => setType(v as DefectType)}
+        options={TAXONOMY.filter((t) => t.id !== "unclear").map((t) => [t.id, t.label])}
+      />
+      <Choice
+        id={`own-sev-${id}`}
+        label="How bad (5 is worst)"
+        value={severity}
+        onChange={setSeverity}
+        options={["1", "2", "3", "4", "5"].map((n) => [n, `${n} of 5`])}
+      />
+      <Choice
+        id={`own-urg-${id}`}
+        label="How soon"
+        value={urgency}
+        onChange={(v) => setUrgency(v as Urgency)}
+        options={Object.entries(URGENCY_LABEL)}
+      />
+      <div className="space-y-1">
+        <Label htmlFor={`own-note-${id}`}>What you see (optional)</Label>
+        <Input
+          id={`own-note-${id}`}
+          value={note}
+          maxLength={160}
+          onChange={(e) => setNote(e.target.value)}
+          className="h-11 bg-background"
+        />
+      </div>
+      <p className="text-sm text-muted-foreground">
+        The report will say you entered this finding yourself.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="submit" size="touch" disabled={!type || !severity || !urgency}>
+          Save
+        </Button>
+        <Button type="button" size="touch" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Choice(props: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: [string, string][];
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={props.id}>{props.label}</Label>
+      <Select value={props.value} onValueChange={props.onChange}>
+        <SelectTrigger id={props.id} className="h-11 bg-background">
+          <SelectValue placeholder="Choose one" />
+        </SelectTrigger>
+        <SelectContent>
+          {props.options.map(([value, text]) => (
+            <SelectItem key={value} value={value}>
+              {text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

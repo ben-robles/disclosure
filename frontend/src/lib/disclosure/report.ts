@@ -100,7 +100,13 @@ async function loadFonts(doc: import("jspdf").jsPDF): Promise<boolean> {
   }
 }
 
-export async function generatePdf(session: Session): Promise<Blob> {
+/** Local calendar date as YYYY-MM-DD, matching the date printed in the PDF. */
+export function fileDate(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+export async function generatePdf(session: Session, generated = new Date()): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const { sections, overall, items: captured } = buildReport(session);
   // Same order everywhere: by form section, so table row N is "Finding N".
@@ -241,7 +247,7 @@ export async function generatePdf(session: Session): Promise<Blob> {
     ],
     [
       "Generated",
-      new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
+      generated.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
       true,
     ],
   ];
@@ -477,7 +483,11 @@ export async function generatePdf(session: Session): Promise<Blob> {
       font(12, "r");
       const reason = wrap(it.reason, CW - 144);
       doc.text(reason, textX, y + 30, { lineHeightFactor: 1.55 });
-      y += 18 + reason.length * 18.6 + 18;
+      if (it.manual) {
+        font(7.9, "r", MUTED);
+        doc.text("Entered by the seller, not by AI.", M, y + 44);
+      }
+      y += 18 + Math.max(reason.length * 18.6, it.manual ? 32 : 0) + 18;
       hline(y, RULE, 0.75);
 
       // Professional (none for unidentified photos)

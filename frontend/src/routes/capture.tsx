@@ -64,6 +64,8 @@ function Capture() {
   const photos = session?.photos ?? [];
   const total = photos.length;
   const done = photos.filter((p) => p.status === "done").length;
+  const waiting = photos.filter((p) => p.status === "draft").length;
+  const small = photos.flatMap((p, i) => (p.lowRes && p.status !== "done" ? [i + 1] : []));
   const busy = photos.some((p) => p.status !== "done");
   const analyzing = photos.some((p) => p.status === "analyzing" || p.status === "queued");
   const current = Math.min(done + 1, total);
@@ -73,7 +75,10 @@ function Capture() {
   async function onFiles(files: ArrayLike<File> | null) {
     if (!files) return;
     const images = Array.from(files).filter((f) => f.type.startsWith("image/"));
-    for (const f of images) addPhoto(await resizeImage(f));
+    for (const f of images) {
+      const { dataUrl, lowRes } = await resizeImage(f);
+      addPhoto(dataUrl, lowRes);
+    }
     if (images.length) setNudge(true);
     if (input.current) input.current.value = "";
   }
@@ -111,7 +116,9 @@ function Capture() {
             disabled={total === 0 || aiUp !== true}
             onClick={() => void checkPhotos()}
           >
-            {total > 0 ? `Check ${total} photo${total > 1 ? "s" : ""}` : "Add a photo to start"}
+            {total > 0
+              ? `Check ${waiting} photo${waiting === 1 ? "" : "s"}`
+              : "Add a photo to start"}
           </Button>
         )
       }
@@ -173,6 +180,13 @@ function Capture() {
           role="status"
         >
           Got a second angle of the same problem? It helps us read it more accurately.
+        </p>
+      )}
+
+      {small.length > 0 && (
+        <p className="mt-4 rounded-2xl bg-muted p-3.5 text-sm font-medium" role="status">
+          {small.length === 1 ? `Photo ${small[0]} is` : `Photos ${small.join(", ")} are`} very
+          small, so damage may be missed. Use the original full-size photo if you have it.
         </p>
       )}
 

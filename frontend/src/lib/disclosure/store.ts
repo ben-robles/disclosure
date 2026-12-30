@@ -13,6 +13,13 @@ export type Photo = {
   // user edits
   defect_type?: DefectType | undefined;
   severity?: number | undefined;
+  urgency?: Urgency | undefined;
+  /** The user's own words, shown instead of the model's reason. */
+  note?: string | undefined;
+  /** The user described this finding, so the model's guards and confidence no longer apply. */
+  manual?: boolean | undefined;
+  /** The original file was too small to show much detail. */
+  lowRes?: boolean | undefined;
   confirmed: boolean;
 };
 
@@ -72,14 +79,23 @@ function subscribe(l: () => void) {
 export function useSession(): Session | null {
   return useSyncExternalStore(
     subscribe,
-    () => session,
+    () => {
+      ensureLoaded();
+      return session;
+    },
     () => null,
   );
 }
 
-export function useHydratedSession() {
-  const s = useSession();
-  return { session: s, ready: typeof window !== "undefined" && loaded };
+const noSubscription = () => () => {};
+
+/** False for the server's HTML and the first browser render, before the saved session can be read. */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -106,11 +122,11 @@ export function deleteSession() {
   emit();
 }
 
-export function addPhoto(dataUrl: string) {
+export function addPhoto(dataUrl: string, lowRes = false) {
   update((s) => ({
     ...s,
     maxStep: 1,
-    photos: [...s.photos, { id: uid(), dataUrl, status: "draft", confirmed: false }],
+    photos: [...s.photos, { id: uid(), dataUrl, lowRes, status: "draft", confirmed: false }],
   }));
 }
 
@@ -130,9 +146,36 @@ export function removePhoto(id: string) {
   update((s) => ({ ...s, photos: s.photos.filter((p) => p.id !== id) }));
 }
 
+const CLEARED = {
+  result: undefined,
+  defect_type: undefined,
+  severity: undefined,
+  urgency: undefined,
+  note: undefined,
+  manual: undefined,
+  confirmed: false,
+} satisfies Partial<Photo>;
+
 export function retryPhoto(id: string) {
-  patchPhoto(id, { status: "queued", result: undefined, confirmed: false });
+  patchPhoto(id, { ...CLEARED, status: "queued" });
   void runQueue();
+}
+
+/** Swap in a new picture and drop everything known about the old one. */
+export function retakePhoto(id: string, dataUrl: string, lowRes = false) {
+  patchPhoto(id, { ...CLEARED, dataUrl, lowRes, status: "queued" });
+  void runQueue();
+}
+
+/** Record a finding in the user's own words, whatever the model made of the photo. */
+export function describePhoto(
+  id: string,
+  d: { defect_type: DefectType; severity: number; urgency: Urgency; note: string },
+) {
+  // Correcting your own confirmed finding must not quietly drop it from the report.
+  const before = session?.photos.find((p) => p.id === id);
+  const confirmed = Boolean(before?.manual && before.confirmed);
+  patchPhoto(id, { ...d, note: d.note.trim(), manual: true, confirmed });
 }
 
 let running = false;
@@ -175,43 +218,54 @@ export function viewFinding(p: Photo) {
   const r = p.result!;
   const type = p.defect_type ?? r.defect_type;
   const severity = p.severity ?? r.severity;
-  const guard: GuardKind = r.timedOut
-    ? "timeout"
-    : r.unavailable
-      ? "unavailable"
-      : r.image_quality === "blurry"
-        ? "blurry"
-        : r.image_quality === "not_a_house"
-          ? "not_a_house"
-          : r.confidence === "low"
-            ? "low_confidence"
-            : null;
+  const urgency = p.urgency ?? (r.urgency as Urgency);
+  const guard: GuardKind = p.manual
+    ? null
+    : r.timedOut
+      ? "timeout"
+      : r.unavailable
+        ? "unavailable"
+        : r.image_quality === "blurry"
+          ? "blurry"
+          : r.image_quality === "not_a_house"
+            ? "not_a_house"
+            : r.confidence === "low" || type === "unclear"
+              ? "low_confidence"
+              : null;
   const range: Letter[] | null =
-    guard || type === "unclear" ? null : gradeRange(severity, r.urgency as Urgency, r.confidence);
+    guard || type === "unclear"
+      ? null
+      : gradeRange(severity, urgency, p.manual ? "high" : r.confidence);
   const info = defectInfo(guard ? "unclear" : type);
   return {
     type: guard ? ("unclear" as DefectType) : type,
     severity,
-    urgency: r.urgency as Urgency,
+    urgency,
     confidence: r.confidence,
-    reason: r.reason,
+    manual: Boolean(p.manual),
+    reason: p.manual ? p.note || `${info.label}, described by the seller.` : r.reason,
     guard,
     range,
     info,
-    title: findingTitle(info.label, r, !guard && p.defect_type === r.defect_type),
+    title: findingTitle(info.label, r, !p.manual && !guard && p.defect_type === r.defect_type),
   };
 }
 
 export const GUARD_MESSAGE: Record<Exclude<GuardKind, null>, string> = {
   blurry: "This photo is too blurry to read. Retake it closer and in better light.",
   not_a_house: "This doesn't look like part of a home. Try a photo of the problem area.",
-  low_confidence: "The AI couldn't make out what this is, so it hasn't graded it.",
+  // Also shown for undamaged rooms. The model misses real damage too often to call a photo clear.
+  low_confidence:
+    "The AI didn't identify a problem in this photo. That doesn't mean there isn't one. If you can see damage, describe it yourself.",
   timeout: "This took too long to analyze. Try again.",
   unavailable: "We couldn't get a result from the analysis service. Try again in a minute.",
 };
 
+/** Below this long edge, damage is often too coarse to recognize. */
+export const LOW_RES_EDGE = 500;
+
 /** Resize to max 1024px long edge; re-encoding through canvas also drops EXIF. */
-export function resizeImage(file: File, max = 1024): Promise<string> {
+export function resizeImage(file: File, max = 1024): Promise<{ dataUrl: string; lowRes: boolean }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -222,7 +276,10 @@ export function resizeImage(file: File, max = 1024): Promise<string> {
       c.height = Math.round(img.height * scale);
       c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      resolve(c.toDataURL("image/jpeg", 0.82));
+      resolve({
+        dataUrl: c.toDataURL("image/jpeg", 0.82),
+        lowRes: Math.max(img.width, img.height) < LOW_RES_EDGE,
+      });
     };
     img.onerror = reject;
     img.src = url;
