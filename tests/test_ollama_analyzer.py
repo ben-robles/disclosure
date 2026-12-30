@@ -3,7 +3,6 @@ this checks the request shape, retry, timeout and status handling only."""
 import json
 import threading
 import time
-import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -88,6 +87,21 @@ def test_two_bad_answers_become_unclear_invalid(stub):
     assert (f.defect_type, f.analysis_status) == ("unclear", "invalid")
 
 
+@pytest.mark.parametrize("body", [None, [], {"message": None}, {"message": {"content": []}}])
+def test_malformed_chat_response_is_retried_once(monkeypatch, body):
+    analyzer = OllamaAnalyzer()
+    replies = iter([body, {"message": {"content": GOOD}}])
+    monkeypatch.setattr(analyzer, "_request", lambda *a, **kw: next(replies))
+    assert analyzer.analyze(b"x").defect_type == "roof"
+
+
+@pytest.mark.parametrize("body", [None, [], {"models": None}, {"models": [42]}, {"models": [{"name": None}]}])
+def test_malformed_model_list_is_not_ready(monkeypatch, body):
+    analyzer = OllamaAnalyzer()
+    monkeypatch.setattr(analyzer, "_request", lambda *a, **kw: body)
+    assert analyzer.status()["ready"] is False
+
+
 def test_timeout_is_reported_not_raised(stub):
     def fn(h, body):
         time.sleep(1.5)
@@ -102,14 +116,13 @@ def test_unreachable_server(tmp_path):
     assert (f.defect_type, f.analysis_status) == ("unclear", "unavailable")
 
 
-def test_status_messages(stub):
-    try:
-        urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1)
-    except OSError:
-        pass
-    else:
-        pytest.skip("local Ollama is running")
-    down = OllamaAnalyzer("http://127.0.0.1:11434", "gemma-x").status()
+def test_status_messages(stub, monkeypatch):
+    def offline(*args, **kwargs):
+        raise ConnectionRefusedError()
+
+    local = OllamaAnalyzer("http://127.0.0.1:11434", "gemma-x")
+    monkeypatch.setattr(local, "_request", offline)
+    down = local.status()
     assert not down["ready"] and down["fix"] == "ollama serve"
 
     url = stub(lambda h, b: reply(h, {"models": [{"name": "other:latest"}]}))

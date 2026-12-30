@@ -7,7 +7,7 @@ import threading
 
 from . import config
 from . import classify as classifier
-from .inference.analyzer import unclear_finding
+from .inference.analyzer import Finding, unclear_finding
 from .inference.judge import NullJudge
 from .verify import verify_finding
 
@@ -42,26 +42,33 @@ class Worker:
         if pid is None:
             return False
         try:
-            image = self.read_image(pid)
-            finding = self.analyzer.analyze(image)
+            finding = self.analyze_image(self.read_image(pid))
         except Exception:
-            image = None  # guardrail 5: never crash on a bad analysis
             finding = unclear_finding("The model's answer could not be read.", "invalid")
+        self.db.save_finding(pid, finding)
+        return True
+
+    def _describe_and_classify(self, image: bytes, hint=None) -> Finding:
+        finding = self.analyzer.analyze(image) if hint is None else self.analyzer.analyze(image, hint=hint)
         if self.classify:
             try:
                 finding = classifier.classify_finding(self.judge, finding)
             except Exception:  # never grade without a type; show Retry
                 finding = unclear_finding("The AI model is not reachable.", "unavailable")
                 finding.judge_status = "unavailable"
+        return finding
+
+    def analyze_image(self, image: bytes) -> Finding:
+        """Run the same pipeline for queued and stateless photos without storing anything."""
+        finding = self._describe_and_classify(image)
         if self.verify:
             try:
                 finding = verify_finding(
                     self.judge, finding,
-                    reanalyze=None if image is None else lambda hint: self.analyzer.analyze(image, hint=hint))
+                    reanalyze=lambda hint: self._describe_and_classify(image, hint))
             except Exception:  # a judge problem never blocks a finding
                 finding.judge_status = "unavailable"
-        self.db.save_finding(pid, finding)
-        return True
+        return finding
 
     def _run(self):
         while not self._stop.is_set():

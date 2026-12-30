@@ -1,5 +1,14 @@
 import { formatAvg, formatCost, lookupCost, COST_TABLE_META } from "./costs";
-import { worstEnd, GRADING_RULE, LETTER_WORD, LETTERS, needsPro, overallGrade, URGENCY_LABEL, type Letter } from "./grading";
+import {
+  worstEnd,
+  GRADING_RULE,
+  LETTER_WORD,
+  LETTERS,
+  needsPro,
+  overallGrade,
+  URGENCY_LABEL,
+  type Letter,
+} from "./grading";
 import { MD_SECTIONS, sectionNumber } from "./jurisdiction";
 import { DISCLAIMER, viewFinding, type Session } from "./store";
 
@@ -12,7 +21,11 @@ export function buildReport(session: Session) {
     });
   const sections = new Map<string, typeof items>();
   for (const it of items) sections.set(it.section, [...(sections.get(it.section) ?? []), it]);
-  return { items, sections: [...sections.entries()].sort((a, b) => sectionNumber(a[0]) - sectionNumber(b[0])), overall: overallGrade(items.map((i) => i.range)) };
+  return {
+    items,
+    sections: [...sections.entries()].sort((a, b) => sectionNumber(a[0]) - sectionNumber(b[0])),
+    overall: overallGrade(items.map((i) => i.range)),
+  };
 }
 
 /** Sum of the low, high and average over findings that have a cost estimate; null if none do. */
@@ -87,7 +100,13 @@ async function loadFonts(doc: import("jspdf").jsPDF): Promise<boolean> {
   }
 }
 
-export async function generatePdf(session: Session): Promise<Blob> {
+/** Local calendar date as YYYY-MM-DD, matching the date printed in the PDF. */
+export function fileDate(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+export async function generatePdf(session: Session, generated = new Date()): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const { sections, overall, items: captured } = buildReport(session);
   // Same order everywhere: by form section, so table row N is "Finding N".
@@ -120,7 +139,14 @@ export async function generatePdf(session: Session): Promise<Blob> {
   };
 
   /** Small uppercase label with letter-spacing, like the app's section labels. */
-  const label = (s: string, x: number, yy: number, color: RGB = MUTED, size = 7.1, align: "left" | "right" = "left") => {
+  const label = (
+    s: string,
+    x: number,
+    yy: number,
+    color: RGB = MUTED,
+    size = 7.1,
+    align: "left" | "right" = "left",
+  ) => {
     const t = s.toUpperCase();
     font(size, "s", color);
     const w = doc.getTextWidth(t) + TRACK * t.length;
@@ -141,8 +167,24 @@ export async function generatePdf(session: Session): Promise<Blob> {
       const rel = pts.slice(1).map((p, i) => [(p[0] - pts[i]![0]) * k, (p[1] - pts[i]![1]) * k]);
       doc.lines(rel, x + pts[0]![0] * k, top + pts[0]![1] * k, [1, 1], "S", closed);
     };
-    poly([[7, 15], [16, 7.5], [25, 15], [25, 24.5], [7, 24.5]], true);
-    poly([[12.2, 16.6], [15, 19.4], [20, 14.4]], false);
+    poly(
+      [
+        [7, 15],
+        [16, 7.5],
+        [25, 15],
+        [25, 24.5],
+        [7, 24.5],
+      ],
+      true,
+    );
+    poly(
+      [
+        [12.2, 16.6],
+        [15, 19.4],
+        [20, 14.4],
+      ],
+      false,
+    );
     doc.setLineCap("butt");
     doc.setLineJoin("miter");
   };
@@ -198,8 +240,16 @@ export async function generatePdf(session: Session): Promise<Blob> {
   // Prepared for / Property / Generated
   const meta: [string, string, boolean][] = [
     ["Prepared for", session.sellerName || "Not provided", !!session.sellerName],
-    ["Property", [session.address, session.zip].filter(Boolean).join(", ") || "Not provided", !!(session.address || session.zip)],
-    ["Generated", new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }), true],
+    [
+      "Property",
+      [session.address, session.zip].filter(Boolean).join(", ") || "Not provided",
+      !!(session.address || session.zip),
+    ],
+    [
+      "Generated",
+      generated.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
+      true,
+    ],
   ];
   const colW = CW / 3;
   hline(y, RULE, 0.75);
@@ -222,7 +272,9 @@ export async function generatePdf(session: Session): Promise<Blob> {
   const cardH = 135;
   fill(TINT);
   doc.roundedRect(M, y, CW, cardH, 3, 3, "F");
-  const tx = M + 18, ty = y + 18, ts = 99;
+  const tx = M + 18,
+    ty = y + 18,
+    ts = 99;
   const overallColor = overall ? GRADE_FILL[overall] : RULE;
   fill(overallColor);
   doc.roundedRect(tx, ty, ts, ts, 3, 3, "F");
@@ -245,7 +297,12 @@ export async function generatePdf(session: Session): Promise<Blob> {
   font(13.5, "b");
   doc.text("Overall grade", rx, cy - 30);
   font(7.9, "r", MUTED);
-  doc.text(`${captured.length} confirmed finding${captured.length === 1 ? "" : "s"}`, rx + rw, cy - 30, { align: "right" });
+  doc.text(
+    `${captured.length} confirmed finding${captured.length === 1 ? "" : "s"}`,
+    rx + rw,
+    cy - 30,
+    { align: "right" },
+  );
   font(9.4, "r", MUTED);
   doc.text(wrap(GRADING_RULE, rw), rx, cy - 12, { lineHeightFactor: 1.55 });
   const cellW = (rw - 4 * 3) / 5;
@@ -314,7 +371,10 @@ export async function generatePdf(session: Session): Promise<Blob> {
   if (y + 40 <= BOTTOM) {
     font(7.9, "r", MUTED);
     doc.text(
-      wrap(`${COST_TABLE_META.caption} Cost ranges come from a fixed regional table, not a contractor quote. Findings without an estimate are left out of the total.`, 420),
+      wrap(
+        `${COST_TABLE_META.caption} Cost ranges come from a fixed regional table, not a contractor quote. Findings without an estimate are left out of the total.`,
+        420,
+      ),
       M,
       y + 16,
       { lineHeightFactor: 1.55 },
@@ -340,7 +400,15 @@ export async function generatePdf(session: Session): Promise<Blob> {
       const tileSize = 36;
       const tilesW = it.range ? it.range.length * tileSize + (it.range.length - 1) * 2 : 80;
       tiles(W - M - tilesW, titleBottom - tileSize, tileSize, it.range);
-      if (worst) label(LETTER_WORD[worst], W - M - tilesW - 8, titleBottom - tileSize / 2 + 2.5, MUTED, 7.5, "right");
+      if (worst)
+        label(
+          LETTER_WORD[worst],
+          W - M - tilesW - 8,
+          titleBottom - tileSize / 2 + 2.5,
+          MUTED,
+          7.5,
+          "right",
+        );
       y = titleBottom + 15;
 
       // Photo (aspect-preserving, centered in a bordered frame)
@@ -352,8 +420,16 @@ export async function generatePdf(session: Session): Promise<Blob> {
       try {
         const props = doc.getImageProperties(it.photo.dataUrl);
         const k = Math.min((CW - 8) / props.width, (fh - 8) / props.height);
-        const iw = props.width * k, ih = props.height * k;
-        doc.addImage(it.photo.dataUrl, props.fileType, M + (CW - iw) / 2, y + (fh - ih) / 2, iw, ih);
+        const iw = props.width * k,
+          ih = props.height * k;
+        doc.addImage(
+          it.photo.dataUrl,
+          props.fileType,
+          M + (CW - iw) / 2,
+          y + (fh - ih) / 2,
+          iw,
+          ih,
+        );
       } catch {
         font(8.25, "r", MUTED);
         doc.text("Photo unavailable", M + CW / 2, y + fh / 2, { align: "center" });
@@ -396,7 +472,8 @@ export async function generatePdf(session: Session): Promise<Blob> {
       font(11.25, "s");
       doc.text(range$(it.cost), M + 2 * c3 + 12, y + 37);
       font(7.5, "r", MUTED);
-      if (it.cost) doc.text(`avg ${formatAvg(it.cost)}`, M + 3 * c3 - 12, y + 37, { align: "right" });
+      if (it.cost)
+        doc.text(`avg ${formatAvg(it.cost)}`, M + 3 * c3 - 12, y + 37, { align: "right" });
       doc.text(clip(COST_TABLE_META.caption, c3 - 18), M + 2 * c3 + 12, y + 49);
       y += sh;
 
@@ -406,7 +483,11 @@ export async function generatePdf(session: Session): Promise<Blob> {
       font(12, "r");
       const reason = wrap(it.reason, CW - 144);
       doc.text(reason, textX, y + 30, { lineHeightFactor: 1.55 });
-      y += 18 + reason.length * 18.6 + 18;
+      if (it.manual) {
+        font(7.9, "r", MUTED);
+        doc.text("Entered by the seller, not by AI.", M, y + 44);
+      }
+      y += 18 + Math.max(reason.length * 18.6, it.manual ? 32 : 0) + 18;
       hline(y, RULE, 0.75);
 
       // Professional (none for unidentified photos)
@@ -414,7 +495,9 @@ export async function generatePdf(session: Session): Promise<Blob> {
         const pro = needsPro(it.range);
         label(pro ? "Recommendation" : "Typical professional", M, y + 25);
         font(9.75, "s");
-        const rec = pro ? `Recommend evaluation by a licensed ${it.info.pro.toLowerCase()}.` : `${it.info.pro}.`;
+        const rec = pro
+          ? `Recommend evaluation by a licensed ${it.info.pro.toLowerCase()}.`
+          : `${it.info.pro}.`;
         const recLines = wrap(rec, CW - 144);
         doc.text(recLines, textX, y + 25, { lineHeightFactor: 1.5 });
         y += 18 + recLines.length * 14.6 + 10;

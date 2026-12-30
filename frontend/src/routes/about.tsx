@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppShell, Disclaimer } from "@/components/disclosure/AppShell";
 import { GradeLegend } from "@/components/disclosure/RiskViz";
 import { GRADING_RULE } from "@/lib/disclosure/grading";
-import { EMAIL } from "@/lib/disclosure/site";
+import { EMAIL, PHOTO_PRIVACY } from "@/lib/disclosure/site";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -34,12 +34,7 @@ function About() {
           easy way to document them. Disclosure turns phone photos into an organized report that
           follows the sections of the seller disclosure form.
         </p>
-        <p>
-          Your photos are stripped of location and device data on this computer, then sent over an
-          encrypted connection to our AI server on Google Cloud, which looks at them and sends back
-          a finding. The server does not keep your photos. Everything else stays on this computer
-          until you choose to email yourself the report. There are no accounts.
-        </p>
+        <p>{PHOTO_PRIVACY}</p>
       </div>
 
       <h2 className="mt-8 text-xl font-bold">How grading works</h2>

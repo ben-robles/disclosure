@@ -13,7 +13,10 @@ export const rawFindingSchema = z.object({
   category_fits: z.union([z.boolean(), z.string()]).optional(),
 });
 
-export type RawFinding = Omit<z.infer<typeof rawFindingSchema>, "defect_type" | "title" | "category_fits"> & {
+export type RawFinding = Omit<
+  z.infer<typeof rawFindingSchema>,
+  "defect_type" | "title" | "category_fits"
+> & {
   defect_type: DefectType;
   title?: string;
   category_fits?: boolean;
@@ -22,7 +25,14 @@ export type RawFinding = Omit<z.infer<typeof rawFindingSchema>, "defect_type" | 
 /** Plain short name from the model; empty when unusable. */
 export function cleanTitle(v: unknown): string {
   if (typeof v !== "string") return "";
-  return v.replace(/_/g, " ").split(/\s+/).filter(Boolean).slice(0, 6).join(" ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 60);
+  return v
+    .replace(/_/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(" ")
+    .replace(/^[\s.]+|[\s.]+$/g, "")
+    .slice(0, 60);
 }
 
 /** Missing or unreadable means the model did not object to the category. */
@@ -52,7 +62,9 @@ export function parseModelOutput(text: string): RawFinding | null {
   const r = rawFindingSchema.safeParse(obj);
   if (!r.success) return null;
   const d = r.data;
-  const type = (DEFECT_IDS as string[]).includes(d.defect_type) ? (d.defect_type as DefectType) : "unclear";
+  const type = (DEFECT_IDS as string[]).includes(d.defect_type)
+    ? (d.defect_type as DefectType)
+    : "unclear";
   const out: RawFinding = {
     ...d,
     defect_type: type,

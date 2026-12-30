@@ -96,7 +96,9 @@ function Review() {
             <div className="rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
               <p className="text-sm text-muted-foreground">Estimated repairs, all findings</p>
               <p className="text-2xl font-extrabold tabular-nums">{formatCost(total)}</p>
-              <p className="text-sm text-muted-foreground tabular-nums">Average {formatAvg(total)}</p>
+              <p className="text-sm text-muted-foreground tabular-nums">
+                Average {formatAvg(total)}
+              </p>
               <div className="mt-2">
                 <CostBar low={total.low} high={total.high} />
               </div>

@@ -2,7 +2,7 @@ import { parseModelOutput, UNCLEAR_FALLBACK, type RawFinding } from "./parse";
 
 export type AnalyzeResult = RawFinding & { timedOut?: boolean; unavailable?: boolean };
 
-/** The ONE boundary to the model. Swap mockAnalyzer for a Gemma 4 implementation later. */
+/** Both the demo and the Python backend return the same finding shape. */
 export interface DefectAnalyzer {
   analyze(imageDataUrl: string): Promise<AnalyzeResult>;
 }
@@ -97,6 +97,14 @@ const SAMPLES: RawFinding[] = [
     image_quality: "ok",
     reason: "Several shingles missing and exposed underlayment near the ridge.",
   },
+  {
+    defect_type: "unclear",
+    severity: 1,
+    urgency: "cosmetic",
+    confidence: "high",
+    image_quality: "ok",
+    reason: "Clean painted wall with no visible damage.",
+  },
 ];
 
 let counter = 0;
@@ -116,31 +124,32 @@ const UNAVAILABLE: AnalyzeResult = {
  *  The backend strips EXIF, retries bad JSON once and times out at 120 s. */
 export const gemmaAnalyzer: DefectAnalyzer = {
   async analyze(img) {
-    let res: Response;
     try {
       const body = new FormData();
       body.append("file", await (await fetch(img)).blob(), "photo.jpg");
-      res = await fetch("/api/analyze", { method: "POST", body });
+      const res = await fetch("/api/analyze", { method: "POST", body });
+      if (!res.ok) return UNAVAILABLE;
+      const data = await res.json();
+      if (data?.analysis_status === "timeout")
+        return { ...UNCLEAR_FALLBACK, reason: "The analysis took too long.", timedOut: true };
+      if (data?.analysis_status === "unavailable") return UNAVAILABLE;
+      return parseModelOutput(JSON.stringify(data)) ?? UNAVAILABLE;
     } catch {
       return UNAVAILABLE;
     }
-    if (!res.ok) return UNAVAILABLE;
-    const data = (await res.json()) as { analysis_status?: string };
-    if (data.analysis_status === "timeout")
-      return { ...UNCLEAR_FALLBACK, reason: "The analysis took too long.", timedOut: true };
-    if (data.analysis_status === "unavailable") return UNAVAILABLE;
-    return parseModelOutput(JSON.stringify(data)) ?? UNCLEAR_FALLBACK;
   },
 };
 
 // VITE_MOCK_ANALYZER=1 runs the UI with canned results and no backend.
-export const analyzer: DefectAnalyzer =
-  import.meta.env["VITE_MOCK_ANALYZER"] === "1" ? mockAnalyzer : gemmaAnalyzer;
+export const demoMode = import.meta.env["VITE_MOCK_ANALYZER"] === "1";
+export const analyzer: DefectAnalyzer = demoMode ? mockAnalyzer : gemmaAnalyzer;
 
-/** True when the local Python backend answers /api/health; the Photos screen warns if not. */
+/** The backend can be reachable while Ollama is still starting. */
 export async function backendHealthy(): Promise<boolean> {
+  if (demoMode) return true;
   try {
-    return (await fetch("/api/health")).ok;
+    const res = await fetch("/api/health");
+    return res.ok && (await res.json())?.ready === true;
   } catch {
     return false;
   }

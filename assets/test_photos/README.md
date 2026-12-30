@@ -30,4 +30,4 @@ Run the set (needs Ollama and the model):
 .venv\Scripts\python scripts\run_test_set.py
 ```
 
-Results go to `docs/test-results.md`. Never add a photo whose license you have not read.
+Each photo is encoded the way the browser does it and analyzed 3 times, because answers vary between runs. Use `--runs 1` for a quick pass. Results go to `docs/test-results.md`. Never add a photo whose license you have not read.

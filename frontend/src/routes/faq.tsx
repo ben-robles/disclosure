@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/disclosure/AppShell";
+import { PHOTO_PRIVACY } from "@/lib/disclosure/site";
 import { EMAIL } from "@/lib/disclosure/site";
 import {
   Accordion,
@@ -28,10 +29,7 @@ const QUESTIONS: [string, string][] = [
     "Is this a home inspection?",
     "No. Disclosure is a documentation aid. It sorts photos you take into defect types and grades them. A licensed home inspector can look at things a photo can't show.",
   ],
-  [
-    "Where do my photos go?",
-    "Your photos are stripped of location and device data on this computer, then sent over an encrypted connection to our AI server on Google Cloud, which looks at them and sends back a finding. The server does not keep your photos. Everything else stays on this computer until you choose to email yourself the report.",
-  ],
+  ["Where do my photos go?", PHOTO_PRIVACY],
   [
     "How accurate is it?",
     "It's a first pass. That's why you confirm, edit or delete every finding, and why a low-confidence photo gets no grade at all. If a finding looks wrong, change it.",
@@ -47,7 +45,7 @@ const QUESTIONS: [string, string][] = [
   ["Do I need an account?", "No accounts, no payments and no analytics."],
   [
     "Why can't it grade my photo?",
-    "The photo may be blurry, may not show part of a home, or may not give the AI enough to go on. Retake it closer and in better light.",
+    "The photo may be blurry, may not show part of a home, or may not give the AI enough to go on. Retake it closer and in better light, or choose Describe it myself to enter the finding in your own words.",
   ],
 ];
 

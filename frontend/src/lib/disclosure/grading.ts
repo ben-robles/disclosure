@@ -31,8 +31,7 @@ export const LETTER_SCORES: Record<Letter, string> = {
   F: "16 to 20",
 };
 
-export const GRADING_RULE =
-  "Overall grade = the worst confirmed finding's worst-end letter.";
+export const GRADING_RULE = "Overall grade = the worst confirmed finding's worst-end letter.";
 
 export function risk(severity: number, urgency: Urgency): number {
   return severity * URGENCY_SCORE[urgency];
