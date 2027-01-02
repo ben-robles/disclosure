@@ -3,7 +3,7 @@
 **Photograph a home's problems. Review the AI's findings. Create a disclosure report.**
 Disclosure helps home sellers turn photos of visible problems into a PDF report.
 
-**[Try Disclosure](https://disclosure-app-jyruvsvlxa-uk.a.run.app/)** — hosted on Google Cloud.
+**[Try Disclosure](https://disclosure-app-979577241190.us-east4.run.app/)** — hosted on Google Cloud.
 
 **Gemma 4 analyzes the photos and provides information, but the final decision is up to the user.** The website connects to Gemma on a private Google Cloud server with a GPU. Gemma can also be ran locally using Ollama.
 
@@ -81,7 +81,7 @@ The [network test](tests/test_no_network.py) checks selected source files for ex
 
 ## Local development
 
-To use Disclosure, open the [hosted website](https://disclosure-app-jyruvsvlxa-uk.a.run.app/). The commands below are for developers running a separate copy on their own computer. `localhost` addresses in this section refer to that local copy.
+To use Disclosure, open the [hosted website](https://disclosure-app-979577241190.us-east4.run.app/). The commands below are for developers running a separate copy on their own computer. `localhost` addresses in this section refer to that local copy.
 
 ### Windows
 

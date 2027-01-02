@@ -142,7 +142,7 @@ Results are saved in a [comparison report](../docs/test-results.md), so we can c
 
 ## Local development
 
-To use Disclosure, open the [hosted website](https://disclosure-app-jyruvsvlxa-uk.a.run.app/). The commands below are for developers running a separate copy on their own computer. `localhost` addresses in this section refer to that local copy.
+To use Disclosure, open the [hosted website](https://disclosure-app-979577241190.us-east4.run.app/). The commands below are for developers running a separate copy on their own computer. `localhost` addresses in this section refer to that local copy.
 
 ### Windows
 
@@ -203,7 +203,7 @@ For TypeSafe, use the [verification settings above](#typesafe-verification). To 
 
 ## Deployment
 
-**Hosted website:** Disclosure is available at [disclosure-app-jyruvsvlxa-uk.a.run.app](https://disclosure-app-jyruvsvlxa-uk.a.run.app/) on Google Cloud Run. Users open the website directly from their browser.
+**Hosted website:** Disclosure is available at [disclosure-app-979577241190.us-east4.run.app](https://disclosure-app-979577241190.us-east4.run.app/) on Google Cloud Run. Users open the website directly from their browser.
 
 **AI service:** Ollama runs Gemma 4 on a separate private Cloud Run service with an NVIDIA L4 GPU. The deployment includes the model files and settings for how many requests can run at once and how many server instances can start.
 
